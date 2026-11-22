@@ -30,6 +30,11 @@ class KeepSsoSession
         $request->session()->put('sso.active_at', $now);
 
         if (isset($sso['check_interval']) && $now - $sso['checked_at'] >= $sso['check_interval'] && static::isPageLoad($request)) {
+            // Hover prefetches send this too, so the check waits for a real page load.
+            if ($request->hasHeader('X-Livewire-Navigate')) {
+                return static::visit($request->fullUrl());
+            }
+
             // Set first, so an outage or an abandoned check waits a full interval.
             $request->session()->put('sso.checked_at', $now);
 
@@ -56,7 +61,7 @@ class KeepSsoSession
         }
 
         // 419 is what Livewire and Laravel front ends already treat as an expired page.
-        if (($request->ajax() || $request->expectsJson()) && ! $request->hasHeader('X-Inertia')) {
+        if (($request->ajax() || $request->expectsJson() || $request->hasHeader('X-Livewire')) && ! $request->hasHeader('X-Inertia')) {
             return response()->json(['message' => 'Your session has ended. Sign in again.'], 419);
         }
 
@@ -72,9 +77,18 @@ class KeepSsoSession
             && ($request->hasHeader('X-Inertia') || ! ($request->ajax() || $request->expectsJson()));
     }
 
-    // Inertia can't follow a redirect to another site from XHR, so it gets a full page visit.
+    // SPA fetches can't follow a redirect to another site, so they get a full page visit.
     private static function away(Request $request, string $url): Response
     {
-        return $request->hasHeader('X-Inertia') ? response('', 409, ['X-Inertia-Location' => $url]) : redirect()->away($url);
+        if ($request->hasHeader('X-Inertia')) {
+            return response('', 409, ['X-Inertia-Location' => $url]);
+        }
+
+        return $request->hasHeader('X-Livewire-Navigate') ? static::visit($url) : redirect()->away($url);
+    }
+
+    private static function visit(string $url): Response
+    {
+        return response()->view('sso::visit', ['url' => $url]);
     }
 }

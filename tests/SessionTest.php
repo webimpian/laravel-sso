@@ -118,6 +118,34 @@ it('sends Inertia visits to the portal with a full page visit', function () {
         ->assertHeader('X-Inertia-Location');
 });
 
+it('loads a Livewire SPA visit natively when the access check is due, without using up the check', function () {
+    $this->signIn(['access_check_interval' => 600]);
+    $this->travel(11)->minutes();
+
+    $this->get('dashboard', ['X-Livewire-Navigate' => '1'])
+        ->assertOk()
+        ->assertSee('location.replace("http:\/\/localhost\/dashboard")', false);
+
+    expect($this->portalQuery($this->get('dashboard'))['prompt'])->toBe('none');
+});
+
+it('tells Livewire the session ended instead of redirecting it', function () {
+    $this->signIn(['idle_timeout' => 1800]);
+    $this->travel(31)->minutes();
+
+    $this->post('notes', [], ['X-Livewire' => '1'])->assertStatus(419);
+});
+
+it('sends a Livewire SPA visit to sign in again with a full page visit', function () {
+    $this->signIn(['idle_timeout' => 1800]);
+    $this->travel(31)->minutes();
+
+    $this->get('dashboard', ['X-Livewire-Navigate' => '1'])
+        ->assertOk()
+        ->assertSee('location.replace("http:\/\/localhost\/auth\/sso\/login")', false);
+    $this->assertGuest();
+});
+
 it('keeps the session when the portal is down', function () {
     $this->signIn(['access_check_interval' => 600]);
     $this->travel(11)->minutes();

@@ -57,7 +57,7 @@ The portal calls the back-channel URL server to server, so let it through any WA
 |---|---|
 | First sign-in | The package links the app's existing account by WorkOS ID (with `SSO_WORKOS_ID_COLUMN`) or by email, and saves `sso_sub`. With no account, `SSO_PROVISIONING` decides. |
 | Every sign-in | The account is found by `sso_sub`, never by email, and the portal's name and email are copied onto it. The portal is where they change, so make them read-only in the app. |
-| Access check interval passes | The next page load checks with the portal silently. Forms and background requests are never interrupted. |
+| Access check interval passes | The next page load checks with the portal silently, SPA clicks included (Inertia, Filament SPA). Forms and background requests are never interrupted. |
 | Access removed, revoked, or signed out in the portal | The app session ends. |
 | Idle past the app's timeout | Coming back asks for the portal's authenticator code. |
 | Portal unreachable | Staff stay signed in, and the next check tries again. |

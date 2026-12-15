@@ -86,6 +86,18 @@ it('refuses a callback whose state it never sent', function () {
     Http::assertNothingSent();
 });
 
+it('refuses a callback whose code or error is not text', function (array $query) {
+    $state = $this->portalQuery($this->get('auth/sso/login'))['state'];
+
+    $this->get('auth/sso/callback?'.http_build_query([...$query, 'state' => $state]))->assertStatus(400)->assertSee('expired');
+
+    Http::assertNotSent(fn (Request $request) => $request->url() === 'https://portal.test/oauth/token');
+    $this->assertGuest();
+})->with([
+    'code as a list' => [['code' => ['a', 'b']]],
+    'error as a list' => [['error' => ['access_denied']]],
+]);
+
 it('picks up a rotated signing key without a restart', function () {
     User::create(['name' => 'Aina', 'email' => 'aina@example.com']);
     $this->signIn();

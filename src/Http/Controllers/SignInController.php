@@ -35,17 +35,19 @@ class SignInController
     {
         $state = $request->query('state');
         $flow = is_string($state) && $state !== '' ? $request->session()->pull('sso_flows.'.$state) : null;
+        $code = $request->query('code') ?? '';
+        $error = $request->query('error');
 
-        if (! is_array($flow)) {
+        if (! is_array($flow) || ! is_string($code) || ! is_string($error ?? '')) {
             throw new SsoException('This sign-in has expired. Start it again.', 400);
         }
 
-        if ($request->query('error') !== null) {
-            return $this->refused($request, (string) $request->query('error'), $flow['silent']);
+        if ($error !== null) {
+            return $this->refused($request, $error, $flow['silent']);
         }
 
         try {
-            ['id_token' => $idToken, 'claims' => $claims] = $portal->signIn((string) $request->query('code'), $flow['verifier'], $flow['nonce']);
+            ['id_token' => $idToken, 'claims' => $claims] = $portal->signIn($code, $flow['verifier'], $flow['nonce']);
         } catch (SsoException $e) {
             // A failed access check keeps the session until the next one.
             if ($flow['silent'] && Sso::guard()->check()) {

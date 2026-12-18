@@ -1,7 +1,10 @@
 <?php
 
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Http;
 use Webimpian\Sso\Events\StaffRestored;
 use Webimpian\Sso\Events\StaffRevoked;
 use Webimpian\Sso\Sso;
@@ -10,6 +13,11 @@ use Webimpian\Sso\Tests\User;
 beforeEach(function () {
     User::create(['name' => 'Aina', 'email' => 'aina@example.com']);
 });
+
+function activityReports(): Collection
+{
+    return Http::recorded(fn (Request $request) => $request->url() === 'https://portal.test/api/sessions/active')->values();
+}
 
 it('ends the app session the portal says has ended', function () {
     $this->signIn();
@@ -79,14 +87,77 @@ it('never lets a keep-alive ping bring back a session that already went idle', f
     $this->assertGuest();
 });
 
+it('tells the portal about activity once, then not again for 10 minutes', function () {
+    $this->signIn();
+
+    $this->postJson('auth/sso/active')->assertNoContent();
+    $this->travel(9)->minutes();
+    $this->postJson('auth/sso/active')->assertNoContent();
+
+    expect(activityReports())->toHaveCount(1);
+    expect(activityReports()[0][0])
+        ->hasHeader('Authorization', 'Basic '.base64_encode('app-client:app-secret'))->toBeTrue()
+        ->data()->toBe(['sid' => 'session-1']);
+
+    $this->travel(1)->minutes();
+    $this->postJson('auth/sso/active')->assertNoContent();
+
+    expect(activityReports())->toHaveCount(2);
+});
+
+it('keeps the ping working when the portal is down or refuses the report', function (Closure $portal) {
+    $this->activityAnswer = $portal;
+    $this->signIn();
+
+    $this->postJson('auth/sso/active')->assertNoContent();
+    $this->travel(5)->minutes();
+    $this->postJson('auth/sso/active')->assertNoContent();
+
+    expect(activityReports())->toHaveCount(1);
+})->with([
+    'an outage' => [fn () => Http::failedConnection()],
+    'an older portal' => [fn () => Http::response('', 404)],
+]);
+
+it('reports nothing for a session with no portal session ID', function () {
+    $this->signIn(['sid' => null]);
+
+    $this->postJson('auth/sso/active')->assertNoContent();
+
+    expect(activityReports())->toBeEmpty();
+});
+
+it('reports nothing once the session has gone idle', function () {
+    $this->signIn(['idle_timeout' => 1800]);
+    $this->travel(31)->minutes();
+
+    $this->postJson('auth/sso/active')->assertStatus(419);
+
+    expect(activityReports())->toBeEmpty();
+});
+
+it('only counts the ping as activity, never an ordinary request', function () {
+    $this->signIn();
+
+    $this->get('dashboard')->assertOk();
+
+    expect(activityReports())->toBeEmpty();
+});
+
 it('adds the idle warning to pages when the app has an idle timeout', function () {
     $this->signIn(['idle_timeout' => 1800]);
 
     expect(view('sso::keep-alive')->render())->toContain('const idle = 1800 * 1000')->toContain('"\\/auth\\/sso\\/active"');
 });
 
-it('leaves pages alone when the app has no idle timeout', function () {
+it('pings on activity without an idle timeout, and shows no warning', function () {
     $this->signIn();
+
+    expect(view('sso::keep-alive')->render())->toContain('const idle = 0 * 1000')->toContain('"\\/auth\\/sso\\/active"');
+});
+
+it('leaves pages alone for someone who did not sign in through the portal', function () {
+    $this->actingAs(User::first());
 
     expect(trim(view('sso::keep-alive')->render()))->toBe('');
 });

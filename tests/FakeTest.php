@@ -14,3 +14,14 @@ it('signs in without calling the portal when faked', function () {
     expect(Auth::id())->toBe($user->id)->and(Sso::check())->toBeTrue();
     Http::assertNothingSent();
 });
+
+it('answers activity reports without calling the portal when faked', function () {
+    User::create(['name' => 'Aina', 'email' => 'aina@example.com']);
+    $portal = Sso::fake(['email' => 'aina@example.com']);
+    $this->followingRedirects()->get('dashboard')->assertOk();
+
+    $this->postJson('auth/sso/active')->assertNoContent();
+
+    expect($portal->reported)->toBe(['fake-session']);
+    Http::assertNothingSent();
+});

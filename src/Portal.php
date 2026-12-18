@@ -146,6 +146,17 @@ class Portal
         return $this->staffApi('DELETE', '/api/staff/'.rawurlencode($sub), [], "The portal didn't remove them");
     }
 
+    // Best effort: the access check still decides, and an older portal answers 404.
+    public function reportActivity(string $sid): void
+    {
+        try {
+            Http::connectTimeout(2)->timeout(3)
+                ->withBasicAuth((string) config('sso.client_id'), (string) config('sso.client_secret'))
+                ->post(static::issuer().'/api/sessions/active', ['sid' => $sid]);
+        } catch (ConnectionException) {
+        }
+    }
+
     // Uncached, so a portal outage is seen before staff are sent there.
     public function reachable(): bool
     {

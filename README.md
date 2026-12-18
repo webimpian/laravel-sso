@@ -59,18 +59,24 @@ The portal calls the back-channel URL server to server, so let it through any WA
 | Every sign-in | The account is found by `sso_sub`, never by email, and the portal's name and email are copied onto it. The portal is where they change, so make them read-only in the app. |
 | Access check interval passes | The next page load checks with the portal silently, SPA clicks included (Inertia, Filament SPA). Forms and background requests are never interrupted. |
 | Access removed, revoked, or signed out in the portal | The app session ends. |
+| Working in the app | Typing, clicking or scrolling keeps the portal session from locking, so a long stretch in one app doesn't end in a sign-out. |
 | Idle past the app's timeout | Coming back asks for the portal's authenticator code. |
 | Portal unreachable | Staff stay signed in, and the next check tries again. |
 
 The idle timeout and check interval are set per app in the portal. Sessions that didn't come from the portal, such as a break-glass admin login, are left alone.
 
-### Idle warning
+### Activity and the idle warning
 
-Typing, clicking or scrolling counts as activity, and a **Stay signed in** button shows 2 minutes before the timeout. Filament gets it automatically; other apps add this before `</body>`:
+Filament gets this automatically; other apps add it before `</body>`:
 
 ```blade
 @include('sso::keep-alive')
 ```
+
+- **Activity:** after typing, clicking or scrolling, the page pings the app, and the app tells the portal at most every 10 minutes. This keeps the portal's 2-hour idle lock away while someone works in a single-page app. Background requests never count.
+- **Idle warning:** with an idle timeout set for the app, a **Stay signed in** button shows 2 minutes before it.
+
+Reporting needs portal 1.11.0 or newer. On an older portal or during an outage nothing breaks: the session locks as before.
 
 ## Accounts
 
@@ -242,7 +248,7 @@ Guests go to the portal through the `login` route, and the user menu signs out t
 
 ## Testing
 
-`Sso::fake()` signs people in, and answers `addStaff()` and `removeStaff()`, without calling the portal:
+`Sso::fake()` signs people in, and answers `addStaff()`, `removeStaff()` and activity reports, without calling the portal:
 
 ```php
 Sso::fake(['email' => $user->email, 'roles' => ['admin']]);

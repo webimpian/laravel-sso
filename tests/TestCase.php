@@ -2,6 +2,7 @@
 
 namespace Webimpian\Sso\Tests;
 
+use Closure;
 use Firebase\JWT\JWT;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Http;
@@ -23,6 +24,8 @@ abstract class TestCase extends Orchestra
     protected ?string $nextToken = null;
 
     protected bool $portalDown = false;
+
+    protected ?Closure $activityAnswer = null;
 
     protected function getPackageProviders($app): array
     {
@@ -103,6 +106,7 @@ abstract class TestCase extends Orchestra
             ]),
             'portal.test/oauth/jwks' => fn () => Http::response(['keys' => array_map(fn (string $kid) => $this->jwk($kid), $this->portalKeys)]),
             'portal.test/oauth/token' => fn () => Http::response(['id_token' => $this->nextToken]),
+            'portal.test/api/sessions/active' => fn () => $this->activityAnswer ? ($this->activityAnswer)() : Http::response('', 204),
         ]);
     }
 

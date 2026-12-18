@@ -1,14 +1,14 @@
 @php($idleTimeout = session('sso.idle_timeout'))
-@if (is_int($idleTimeout) && \Webimpian\Sso\Sso::guard()->check())
+@if (\Webimpian\Sso\Sso::check())
 <script data-navigate-once @if ($nonce = \Illuminate\Support\Facades\Vite::cspNonce()) nonce="{{ $nonce }}" @endif>
 (() => {
     if (window.ssoKeepAlive) return;
     window.ssoKeepAlive = true;
 
-    const idle = {{ $idleTimeout }} * 1000;
+    const idle = {{ is_int($idleTimeout) ? $idleTimeout : 0 }} * 1000;
     const url = @json(route('sso.active', absolute: false));
     const token = @json(csrf_token());
-    const pingEvery = Math.min(300000, idle / 3);
+    const pingEvery = idle ? Math.min(300000, idle / 3) : 300000;
     const warnFor = Math.min(120000, idle / 2);
     let activeAt = Date.now();
     let touched = false;
@@ -27,7 +27,7 @@
 
         fetch(url, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'X-CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest' } })
             .then((response) => {
-                if (response.status === 419) return location.reload();
+                if (response.status === 401 || response.status === 419) return location.reload();
                 if (!response.ok) return;
                 activeAt = Math.max(activeAt, at);
                 hide();
@@ -57,7 +57,7 @@
         countdown.textContent = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
     };
 
-    ['keydown', 'pointerdown', 'pointermove', 'wheel', 'touchstart', 'scroll'].forEach((type) => addEventListener(type, () => (touched = true), { capture: true, passive: true }));
+    ['keydown', 'pointerdown', 'pointermove', 'wheel', 'touchstart'].forEach((type) => addEventListener(type, () => (touched = true), { capture: true, passive: true }));
 
     addEventListener('storage', (event) => event.key === 'sso.active_at' && (activeAt = Math.max(activeAt, Number(event.newValue) || 0)));
 
@@ -65,6 +65,7 @@
         if (leaving) return;
         const now = Date.now();
         if (touched && now - activeAt >= pingEvery) ping();
+        if (!idle) return;
 
         const left = activeAt + idle - now;
         if (left > warnFor) return hide();

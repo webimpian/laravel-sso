@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -106,16 +107,21 @@ it('tells the portal about activity once, then not again for 10 minutes', functi
 });
 
 it('keeps the ping working when the portal is down or refuses the report', function (Closure $portal) {
-    $this->activityAnswer = $portal;
+    $reports = 0;
+    $this->activityAnswer = function () use (&$reports, $portal) {
+        $reports++;
+
+        return $portal();
+    };
     $this->signIn();
 
     $this->postJson('auth/sso/active')->assertNoContent();
     $this->travel(5)->minutes();
     $this->postJson('auth/sso/active')->assertNoContent();
 
-    expect(activityReports())->toHaveCount(1);
+    expect($reports)->toBe(1);
 })->with([
-    'an outage' => [fn () => Http::failedConnection()],
+    'an outage' => [fn () => throw new ConnectionException('Portal down')],
     'an older portal' => [fn () => Http::response('', 404)],
 ]);
 

@@ -184,7 +184,8 @@ class Portal
 
         try {
             $claims = json_decode(json_encode(JWT::decode($jwt, $keys, $headers)), true);
-        } catch (UnexpectedValueException|DomainException|InvalidArgumentException $e) {
+        } catch (Throwable $e) {
+            // JWT::decode() raises plain PHP errors, not only its own exceptions, on a malformed signature or header.
             throw $this->fault('The token did not verify', $e);
         } finally {
             JWT::$leeway = $leeway;
